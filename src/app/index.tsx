@@ -1,98 +1,201 @@
-import * as Device from 'expo-device';
-import { Platform, StyleSheet } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { useEffect, useState } from "react";
+import {
+  FlatList,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
+} from "react-native";
 
-import { AnimatedIcon } from '@/components/animated-icon';
-import { HintRow } from '@/components/hint-row';
-import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
-import { WebBadge } from '@/components/web-badge';
-import { BottomTabInset, MaxContentWidth, Spacing } from '@/constants/theme';
+import { Ionicons } from "@expo/vector-icons";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 
-function getDevMenuHint() {
-  if (Platform.OS === 'web') {
-    return <ThemedText type="small">use browser devtools</ThemedText>;
-  }
-  if (Device.isDevice) {
-    return (
-      <ThemedText type="small">
-        shake device or press <ThemedText type="code">m</ThemedText> in terminal
-      </ThemedText>
-    );
-  }
-  const shortcut = Platform.OS === 'android' ? 'cmd+m (or ctrl+m)' : 'cmd+d';
-  return (
-    <ThemedText type="small">
-      press <ThemedText type="code">{shortcut}</ThemedText>
-    </ThemedText>
-  );
-}
+type Task = {
+  id: string;
+  title: string;
+  done: boolean;
+};
 
 export default function HomeScreen() {
+  const [text, setText] = useState("");
+  const [tasks, setTasks] = useState<Task[]>([]);
+  const [editId, setEditId] = useState<string | null>(null);
+
+  useEffect(() => {
+    loadTasks();
+  }, []);
+
+  async function loadTasks() {
+    const data = await AsyncStorage.getItem("tasks");
+    if (data) setTasks(JSON.parse(data));
+  }
+
+  async function saveTasks(newTasks: Task[]) {
+    setTasks(newTasks);
+    await AsyncStorage.setItem("tasks", JSON.stringify(newTasks));
+  }
+
+  function addTask() {
+    if (text.trim() === "") return;
+
+    if (editId) {
+      const updated = tasks.map((t) =>
+        t.id === editId ? { ...t, title: text } : t
+      );
+      setEditId(null);
+      setText("");
+      saveTasks(updated);
+      return;
+    }
+
+    const newTask: Task = {
+      id: Date.now().toString(),
+      title: text,
+      done: false,
+    };
+
+    saveTasks([...tasks, newTask]);
+    setText("");
+  }
+
+  function removeTask(id: string) {
+    const updated = tasks.filter((t) => t.id !== id);
+    saveTasks(updated);
+  }
+
+  function toggleDone(id: string) {
+    const updated = tasks.map((t) =>
+      t.id === id ? { ...t, done: !t.done } : t
+    );
+    saveTasks(updated);
+  }
+
+  function startEdit(task: Task) {
+    setText(task.title);
+    setEditId(task.id);
+  }
+
   return (
-    <ThemedView style={styles.container}>
-      <SafeAreaView style={styles.safeArea}>
-        <ThemedView style={styles.heroSection}>
-          <AnimatedIcon />
-          <ThemedText type="title" style={styles.title}>
-            Welcome to&nbsp;Expo
-          </ThemedText>
-        </ThemedView>
+    <View style={styles.container}>
+      <Text style={styles.title}>Lista de Tarefas</Text>
 
-        <ThemedText type="code" style={styles.code}>
-          get started
-        </ThemedText>
+      <TextInput
+        style={styles.input}
+        placeholder="Digite uma tarefa..."
+        value={text}
+        onChangeText={setText}
+      />
 
-        <ThemedView type="backgroundElement" style={styles.stepContainer}>
-          <HintRow
-            title="Try editing"
-            hint={<ThemedText type="code">src/app/index.tsx</ThemedText>}
-          />
-          <HintRow title="Dev tools" hint={getDevMenuHint()} />
-          <HintRow
-            title="Fresh start"
-            hint={<ThemedText type="code">npm run reset-project</ThemedText>}
-          />
-        </ThemedView>
+      <TouchableOpacity style={styles.button} onPress={addTask}>
+        <Text style={styles.buttonText}>
+          {editId ? "Atualizar" : "Adicionar"}
+        </Text>
+      </TouchableOpacity>
 
-        {Platform.OS === 'web' && <WebBadge />}
-      </SafeAreaView>
-    </ThemedView>
+      <FlatList
+        data={tasks}
+        keyExtractor={(item) => item.id}
+        renderItem={({ item }) => (
+          <View style={styles.task}>
+
+            <TouchableOpacity onPress={() => toggleDone(item.id)}>
+              <Text
+                style={[
+                  styles.taskText,
+                  item.done && styles.doneText,
+                ]}
+              >
+                {item.title}
+              </Text>
+            </TouchableOpacity>
+
+            <View style={styles.actions}>
+
+              <TouchableOpacity onPress={() => toggleDone(item.id)}>
+                <Ionicons
+                  name={item.done ? "checkmark-circle" : "checkmark-circle-outline"}
+                  size={22}
+                  color="#16a34a"
+                />
+              </TouchableOpacity>
+
+              <TouchableOpacity onPress={() => startEdit(item)}>
+                <Ionicons name="pencil-outline" size={22} color="#2563eb" />
+              </TouchableOpacity>
+
+              <TouchableOpacity onPress={() => removeTask(item.id)}>
+                <Ionicons name="trash-outline" size={22} color="red" />
+              </TouchableOpacity>
+
+            </View>
+          </View>
+        )}
+      />
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    justifyContent: 'center',
-    flexDirection: 'row',
+    padding: 20,
+    paddingTop: 60,
+    backgroundColor: "#f5f3ff",
   },
-  safeArea: {
-    flex: 1,
-    paddingHorizontal: Spacing.four,
-    alignItems: 'center',
-    gap: Spacing.three,
-    paddingBottom: BottomTabInset + Spacing.three,
-    maxWidth: MaxContentWidth,
-  },
-  heroSection: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    flex: 1,
-    paddingHorizontal: Spacing.four,
-    gap: Spacing.four,
-  },
+
   title: {
-    textAlign: 'center',
+    fontSize: 28,
+    fontWeight: "bold",
+    textAlign: "center",
+    marginBottom: 20,
+    color: "#5b21b6",
   },
-  code: {
-    textTransform: 'uppercase',
+
+  input: {
+    backgroundColor: "#fff",
+    padding: 12,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: "#ddd",
+    marginBottom: 10,
   },
-  stepContainer: {
-    gap: Spacing.three,
-    alignSelf: 'stretch',
-    paddingHorizontal: Spacing.three,
-    paddingVertical: Spacing.four,
-    borderRadius: Spacing.four,
+
+  button: {
+    backgroundColor: "#6d28d9",
+    padding: 12,
+    borderRadius: 10,
+    marginBottom: 20,
+  },
+
+  buttonText: {
+    color: "#fff",
+    textAlign: "center",
+    fontWeight: "bold",
+  },
+
+  task: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    backgroundColor: "#fff",
+    padding: 15,
+    marginBottom: 10,
+    borderRadius: 12,
+    alignItems: "center",
+  },
+
+  taskText: {
+    fontSize: 16,
+  },
+
+  doneText: {
+    textDecorationLine: "line-through",
+    color: "#999",
+  },
+
+  actions: {
+    flexDirection: "row",
+    gap: 15,
+    alignItems: "center",
   },
 });
